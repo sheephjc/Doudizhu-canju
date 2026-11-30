@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fff8e8" />
+    <meta
+      name="description"
+      content="输入双方手牌，直接在地主牌桌上出牌、判胜和查看必胜走法。"
+    />
+    <title>斗地主残局求解器</title>
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="engine.js"></script>
+    <script defer src="card-art.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="mast">
+        <div class="identity">
+          <img src="assets/mark.svg" alt="" />
+          <h1>斗地主残局求解器</h1>
+        </div>
+        <button class="rule-link" id="rules-open">
+          <i data-icon="book"></i>玩法说明
+        </button>
+      </header>
+      <div class="table-wrap">
+        <section class="board" id="table" aria-label="双人明牌牌桌">
+          <div class="controls">
+            <button id="edit-open" class="tool edit">
+              <i data-icon="edit"></i><span>输入手牌</span>
+            </button>
+            <button
+              id="lead"
+              class="tool lead"
+              title="切换先手，从原手牌重新开局"
+            >
+              <i data-icon="swap"></i><span>我方先手</span>
+            </button>
+            <div class="analysis-actions">
+              <button id="judge" class="tool judge">
+                <i data-icon="scale"></i>判定胜负</button
+              ><button id="hint" class="tool hint" aria-pressed="false">
+                <i data-icon="bulb"></i>策略提示
+              </button>
+            </div>
+            <button
+              id="restart"
+              class="tool restart"
+              title="按原手牌和先手重新开局"
+            >
+              <i data-icon="restart"></i>重新开始
+            </button>
+          </div>
+          <div class="opponent" id="opponent">
+            <img
+              class="landlord-art"
+              src="assets/landlord.webp"
+              alt="戴瓜皮帽、蓄八字胡的 Q 版地主"
+            />
+            <div
+              class="held-hand"
+              id="landlord-hand"
+              aria-label="地主手牌"
+            ></div>
+            <img class="grip" src="assets/grip.webp" alt="" />
+          </div>
+          <div class="midtable">
+            <div id="recent" class="recent" hidden></div>
+            <div id="turn-note" class="turn-note" role="status" hidden></div>
+          </div>
+          <div class="player">
+            <div class="player-hand" id="me-hand" aria-label="我方手牌"></div>
+            <div class="player-footer" id="player-footer"></div>
+          </div>
+        </section>
+        <aside
+          id="analysis"
+          class="analysis-panel"
+          aria-label="牌局提示"
+          hidden
+        >
+          <div class="notice-title"><i data-icon="bulb"></i>牌局提示</div>
+          <div id="feedback" role="status" hidden></div>
+          <div id="strategies" aria-live="polite" hidden></div>
+        </aside>
+      </div>
+      <details id="record" hidden>
+        <summary>出牌记录</summary>
+        <ol id="history"></ol>
+      </details>
+      <section class="library" aria-labelledby="library-title">
+        <div class="library-heading">
+          <span class="book-icon"><i data-icon="book"></i></span>
+          <h2 id="library-title">经典牌谱</h2>
+        </div>
+        <div class="cases" id="cases"></div>
+      </section>
+    </main>
+    <dialog id="editor">
+      <form id="edit-form">
+        <div class="dialog-head">
+          <h2 id="editor-title">输入手牌</h2>
+          <button class="close" type="button" aria-label="关闭" data-close>
+            ×
+          </button>
+        </div>
+        <p class="editor-help">
+          点牌增加张数，点满后再点清零；也可以直接打字。
+        </p>
+        <div id="edit-panels"></div>
+        <div id="edit-error" role="alert" class="error" hidden></div>
+        <div class="dialog-foot">
+          <button type="button" class="quiet-btn" id="swap">
+            <i data-icon="swap"></i>交换手牌</button
+          ><button type="submit" id="confirm" class="sun-btn">确定手牌</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="rules">
+      <div class="dialog-head">
+        <h2>玩法说明</h2>
+        <button class="close" aria-label="关闭" data-close>×</button>
+      </div>
+      <p>
+        先出完手牌的一方获胜。输入双方手牌或选择一局牌谱即可对弈。点「我方先手」可换成对方先手，并用原手牌重新开局。
+      </p>
+      <h3>出牌</h3>
+      <p>
+        点选我方手牌后按「出牌」，点空白处可取消选牌。「重新开始」会按原手牌和先手重开本局。跟牌须同牌型、同长度且点数更大，也可以用炸弹或王炸压过。点「不出」，牌权交给对方。
+      </p>
+      <h3>判胜与策略</h3>
+      <p>
+        「判定胜负」计算当前局面在双方最佳应对下的赢家。「策略提示」列出我方的全部必胜走法，点击其中一手就会立即打出。
+      </p>
+      <h3>牌型</h3>
+      <p>
+        支持顺子、连对、三带、飞机、四带二单和四带两对等经典牌型。顺子和连对不能带
+        2 或王，王炸最大。
+      </p>
+      <details class="sources">
+        <summary>民间牌谱出处</summary>
+        <p>载入牌谱时，下方是由你试走的先手牌。「AAJ 对三对一王」按题面录入，默认持王方先出。以下链接可以查看另外六题的原始牌面。</p>
+        <ul id="puzzle-sources"></ul>
+      </details>
+      <p class="credit">
+        <a
+          href="https://github.com/aohajin/doudizhu_resolver"
+          target="_blank"
+          rel="noopener"
+          >求解器源码出处</a
+        >
+        ·
+        <a
+          href="https://github.com/SimonFang1/PokerRaceAI"
+          target="_blank"
+          rel="noopener"
+          >部分牌谱出处</a
+        >
+      </p>
+    </dialog>
+  </body>
+</html>
