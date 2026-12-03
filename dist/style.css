@@ -151,6 +151,16 @@ dialog h2 {
   box-shadow: inset 0 0 0 2px #ffefc34f;
   z-index: 7;
 }
+.table-watermark {
+  position: absolute;
+  right: 18px;
+  bottom: 7px;
+  color: rgb(255 249 224 / 66%);
+  font: 600 14px/1.2 Arial, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px #13452e88;
+  pointer-events: none;
+}
 .controls {
   position: absolute;
   left: 22px;
@@ -846,6 +856,9 @@ dialog::backdrop {
   }
 }
 @media (max-width: 760px) {
+  .player {
+    bottom: 34px;
+  }
   .shell {
     width: calc(100% - 24px);
   }
@@ -929,10 +942,15 @@ dialog::backdrop {
     font-size: 12px;
   }
   .board {
-    height: 570px;
+    height: 592px;
     background-size: auto 100%;
     background-position: 50% 50%;
     border-width: 2px 2px 4px;
+  }
+  .table-watermark {
+    inset-inline: 0;
+    text-align: center;
+    font-size: 12px;
   }
   .controls {
     display: contents;
@@ -959,7 +977,7 @@ dialog::backdrop {
   }
   .analysis-actions {
     position: absolute;
-    bottom: 12px;
+    bottom: 34px;
     left: 0;
     width: 100%;
     display: grid;
@@ -992,7 +1010,7 @@ dialog::backdrop {
     font-size: 13px;
   }
   .player {
-    bottom: 109px;
+    bottom: 131px;
   }
   .player-hand {
     width: 100%;

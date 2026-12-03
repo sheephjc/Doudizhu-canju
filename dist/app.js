@@ -155,7 +155,7 @@ function engineQuery(key, mine, theirs, previous, all = false) {
   });
 }
 const pips = ["spade", "heart", "club", "diamond"];
-const sideList = ["me", "landlord"];
+const sideList = ["landlord", "me"];
 const hasDeal = () => Boolean(state.game);
 const isManualTurn = (g) => g.turn === "me" || state.manualLandlord;
 let judgeRun = 0;
@@ -792,7 +792,7 @@ function pickRank(side, rank) {
     setEditError(e.message);
   }
 }
-function openEditor(side = "me") {
+function openEditor(side = "landlord") {
   for (const s of sideList)
     $("edit-" + s).value = rankText(ranks(state.hands[s]));
   $("editor-title").textContent = hasDeal() ? "更换手牌" : "输入手牌";
