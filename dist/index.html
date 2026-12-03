@@ -45,14 +45,17 @@
               ><button id="hint" class="tool hint" aria-pressed="false">
                 <i data-icon="bulb"></i>策略提示
               </button>
+              <button id="control-landlord" class="tool control-landlord" aria-pressed="false" title="切换手动控制地主">
+                <i data-icon="control"></i><span>控制地主</span>
+              </button>
+              <button
+                id="restart"
+                class="tool restart"
+                title="按原手牌和先手重新开局"
+              >
+                <i data-icon="restart"></i>重新开始
+              </button>
             </div>
-            <button
-              id="restart"
-              class="tool restart"
-              title="按原手牌和先手重新开局"
-            >
-              <i data-icon="restart"></i>重新开始
-            </button>
           </div>
           <div class="opponent" id="opponent">
             <img
@@ -133,7 +136,10 @@
       </p>
       <h3>判胜与策略</h3>
       <p>
-        「判定胜负」计算当前局面在双方最佳应对下的赢家。「策略提示」列出我方的全部必胜走法，点击其中一手就会立即打出。
+        点「控制地主」后，轮到地主时可以点上方手牌，再用下方按钮出牌或不出。再次点击可交回自动出牌。「撤回」会回到你最近一次手动出牌或不出之前，连同随后的自动应对一起撤销。
+      </p>
+      <p>
+        「判定胜负」计算当前局面在双方最佳应对下的赢家。「策略提示」列出当前手动操作一方的全部必胜走法，点击其中一手就会立即打出。
       </p>
       <h3>牌型</h3>
       <p>

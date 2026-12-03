@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const icons = {
+  control: '<path d="M3 6h8m4 0h6M3 12h2m4 0h12M3 18h10m4 0h4"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>',
   restart: '<path d="M3 10a8 8 0 1 1 1 7M3 4v6h6"/>',
   bulb: '<path d="M9 17h6M10 20h4M9 14c-5-4-3-11 3-11s8 7 3 11l-1 2h-4z"/>',
   book: '<path d="M3 4.5c3.5-1 6.3-.2 9 1.7 2.7-1.9 5.5-2.7 9-1.7v14c-3.5-1-6.3-.2-9 1.7-2.7-1.9-5.5-2.7-9-1.7zM12 6.5v13"/>',
@@ -93,6 +94,8 @@ const state = {
   hands: emptyHands(),
   lead: "me",
   game: null,
+  manualLandlord: false,
+  undoStack: [],
   hints: false,
   feedback: "",
   selected: new Set(),
@@ -154,7 +157,9 @@ function engineQuery(key, mine, theirs, previous, all = false) {
 const pips = ["spade", "heart", "club", "diamond"];
 const sideList = ["me", "landlord"];
 const hasDeal = () => Boolean(state.game);
+const isManualTurn = (g) => g.turn === "me" || state.manualLandlord;
 let judgeRun = 0;
+let opponentRun = 0;
 function startDeal(hands, lead, preset) {
   cancelAll();
   $("record").open = false;
@@ -162,6 +167,7 @@ function startDeal(hands, lead, preset) {
   state.hands = hands;
   state.lead = lead;
   state.preset = preset;
+  state.undoStack.length = 0;
   state.game = {
     hands: { me: hands.me.slice(), landlord: hands.landlord.slice() },
     turn: lead,
@@ -290,8 +296,9 @@ function renderHand(side) {
   }
   if (!hand.length) return;
   const row = element("div", side === "me" ? "my-row" : "fan");
+  const interactive = g.turn === side && isManualTurn(g) && !g.winner && !g.mustPass;
   for (const card of hand)
-    row.append(makeFace(card, side === "me" && g.turn === "me" && !g.winner && !g.mustPass));
+    row.append(makeFace(card, interactive));
   box.append(row);
   if (side === "landlord") layoutFan();
   else layoutMyCards();
@@ -382,6 +389,11 @@ function renderPresets() {
 }
 function render() {
   const g = state.game;
+  if (g) {
+    g.mustPass = !g.winner && isManualTurn(g) && g.previous !== null &&
+      !DDZ.legalMoves(ranks(g.hands[g.turn]), g.previous).some((reply) => reply.length);
+  }
+  $("control-landlord").setAttribute("aria-pressed", String(state.manualLandlord));
   $("edit-open").querySelector("span").textContent = g
     ? "更换手牌"
     : "输入手牌";
@@ -406,17 +418,23 @@ function renderFooter() {
     box.append(element("span", "your-label", "我方手牌"));
     return;
   }
-  if (g.winner) return;
-  if (!g.mustPass) {
+  if (!g.winner && !g.mustPass) {
     const play = button("sun-btn", "出牌", playSelected);
     play.id = "play";
-    play.disabled = g.turn !== "me";
+    play.disabled = !isManualTurn(g);
     box.append(play);
   }
-  const pass = button("felt-btn", "不出", () => humanMove([]));
-  pass.id = "pass";
-  pass.disabled = g.turn !== "me" || !g.previous;
-  box.append(pass);
+  if (!g.winner) {
+    const pass = button("felt-btn", "不出", () => humanMove([]));
+    pass.id = "pass";
+    pass.disabled = !isManualTurn(g) || !g.previous;
+    box.append(pass);
+  }
+  const undo = button("felt-btn", "撤回", undoMove);
+  undo.id = "undo";
+  undo.title = "回到上一次手动出牌或不出之前";
+  undo.disabled = !state.undoStack.length;
+  box.append(undo);
 }
 function renderTrick() {
   const g = state.game,
@@ -436,10 +454,8 @@ function renderTrick() {
   if (!g) return;
   note.textContent = g.winner
     ? labels[g.winner] + "获胜"
-    : g.turn === "me"
-      ? g.previous
-        ? "轮到我方跟牌"
-        : "轮到我方出牌"
+    : isManualTurn(g)
+      ? "轮到" + labels[g.turn] + (g.previous ? "跟牌" : "出牌")
       : "地主思考中…";
   for (const play of g.history.slice(-2)) {
     const group = element("div", "trick-group");
@@ -517,7 +533,8 @@ async function judge() {
   renderFeedback();
 }
 function playSelected() {
-  const selected = state.game.hands.me.filter((c) => state.selected.has(c.id));
+  const g = state.game;
+  const selected = g.hands[g.turn].filter((c) => state.selected.has(c.id));
   if (!selected.length) {
     state.feedback = "先点选要出的手牌。";
     renderFeedback();
@@ -527,15 +544,29 @@ function playSelected() {
 }
 function humanMove(move, chosen) {
   const g = state.game;
-  if (!g || g.turn !== "me" || g.winner) return;
-  if (!DDZ.isLegal(ranks(g.hands.me), move, g.previous)) {
+  if (!g || !isManualTurn(g) || g.winner) return;
+  if (!DDZ.isLegal(ranks(g.hands[g.turn]), move, g.previous)) {
     state.feedback = g.previous
       ? "这手牌压不住上家，请重新选牌或不出。"
       : "这些牌不能组成一手，请重新选牌。";
     renderFeedback();
     return;
   }
-  commitMove("me", move, chosen);
+  // commitMove replaces each hand array and appends to the history.
+  state.undoStack.push({ ...g, hands: { ...g.hands }, history: g.history.slice() });
+  commitMove(g.turn, move, chosen);
+}
+function undoMove() {
+  const previous = state.undoStack.pop();
+  if (!previous) return;
+  cancelAll();
+  judgeRun++;
+  state.game = previous;
+  if (previous.turn === "landlord") state.manualLandlord = true;
+  state.selected.clear();
+  state.feedback = "";
+  render();
+  nextTurn();
 }
 function commitMove(side, move, chosen) {
   const g = state.game;
@@ -557,27 +588,26 @@ function commitMove(side, move, chosen) {
   g.previous = move.length ? move : null;
   if (!g.hands[side].length) g.winner = side;
   else g.turn = other(side);
-  g.mustPass = !g.winner && g.turn === "me" && g.previous !== null &&
-    !DDZ.legalMoves(ranks(g.hands.me), g.previous).some((reply) => reply.length);
   render();
   nextTurn();
 }
 function nextTurn() {
   updateHints();
-  if (state.game && !state.game.winner && state.game.turn === "landlord")
+  if (state.game && !state.game.winner && !isManualTurn(state.game))
     opponentMove();
 }
 async function opponentMove() {
   const g = state.game;
+  const run = ++opponentRun;
   try {
     const [result] = await Promise.all([
       engineQuery("opponent", g.hands.landlord, g.hands.me, g.previous),
       new Promise((r) => setTimeout(r, 520)),
     ]);
-    if (state.game === g && !g.winner && g.turn === "landlord")
+    if (run === opponentRun && state.game === g && !g.winner && !isManualTurn(g))
       commitMove("landlord", result.best);
   } catch (e) {
-    if (e.name === "AbortError" || state.game !== g) return;
+    if (e.name === "AbortError" || state.game !== g || run !== opponentRun) return;
     state.feedback = "地主的搜索未完成。";
     renderFeedback();
     $("feedback").append(button("quiet-btn", "重试", opponentMove));
@@ -634,7 +664,7 @@ async function updateHints() {
   box.hidden = !show;
   syncAnalysis();
   if (!show) return;
-  if (g.turn !== "me") {
+  if (!isManualTurn(g)) {
     box.textContent = "地主正在出牌，随后显示我方走法。";
     return;
   }
@@ -793,6 +823,15 @@ $("swap").onclick = () => {
 };
 $("edit-open").onclick = () => openEditor();
 $("lead").onclick = toggleFirst;
+$("control-landlord").onclick = () => {
+  state.manualLandlord = !state.manualLandlord;
+  opponentRun++;
+  stopJob("opponent");
+  state.selected.clear();
+  state.feedback = "";
+  render();
+  nextTurn();
+};
 $("restart").onclick = () => {
   if (hasDeal()) startDeal(state.hands, state.lead, state.preset);
 };
@@ -803,12 +842,12 @@ document.addEventListener(
     if (
       !state.selected.size ||
       event.target.closest(
-        "#me-hand .playing-card, #play, dialog",
+        "button.playing-card, #play, dialog",
       )
     )
       return;
     state.selected.clear();
-    for (const card of $("me-hand").querySelectorAll(".picked")) {
+    for (const card of $("table").querySelectorAll(".playing-card.picked")) {
       card.classList.remove("picked");
       card.setAttribute("aria-pressed", "false");
     }
